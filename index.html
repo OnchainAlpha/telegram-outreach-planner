@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Plan opt-in Telegram outreach in daily review batches. Change reviewer capacity and follow-up timing to see who qualifies for an invitation or a reminder." />
+    <title>Telegram outreach planner | Wirebrain</title>
+    <link rel="stylesheet" href="demo.css" />
+    <script src="model.js"></script>
+    <style>
+      body { --accent: #9cdbff; }
+      label { white-space: nowrap; }
+      #slots { min-width: 1ch; }
+      #wait { min-width: 6ch; }
+      article .row { flex-wrap: wrap; gap: 6px; }
+      article .row:first-child { padding-bottom: 15px; }
+      #calendar .row, #held .row { padding: 11px 0; border-top: 1px solid var(--line); }
+      .people, .key { display: flex; flex-wrap: wrap; gap: 6px; font-size: 15px; }
+      .people span { padding: 2px 9px; background: var(--bg); border-radius: 5px; }
+      .key { margin-top: 10px; gap: 16px; }
+      .people span, .key span:first-child { color: var(--accent); }
+      .people span.reminder, .key span:last-child, #count { color: var(--warm); }
+      @media (max-width: 940px) {
+        .controls { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+        .controls label, .controls label:first-child, .controls label:last-child { order: 0; grid-column: 1; justify-content: space-between; }
+        .controls output { order: 0; }
+        .controls input[type="range"] { width: 100%; }
+        .controls label:last-child { grid-column: 1 / -1; justify-content: start; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="brand" href="https://wirebrain.onchainbureau.com/">
+          <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="32" height="32">
+            <rect width="16" height="16" fill="#07090B" />
+            <path fill="#F3F2ED" d="M8,2L10.25,2C11.955,2 13,3.045 13,4.75L13,6.25L11.75,7.5L14,9L14,11.25C14,12.955 12.955,14 11.25,14L8,14ZM4.75,2L6,2L6,14L4.75,14C3.045,14 2,12.955 2,11.25L2,4.75C2,3.045 3.045,2 4.75,2Z" />
+          </svg>
+          Wirebrain <span>by Onchain Bureau</span>
+        </a>
+        <span class="tag">Telegram outreach / Demo</span>
+      </header>
+      <h1>Plan a week of <em>Telegram outreach.</em></h1>
+      <p class="lead">Ten people attended a workshop. Who asked for an invitation to the next one? Set your team’s daily review capacity and decide when to consider a reminder.</p>
+      <noscript>Turn on JavaScript to try the planner.</noscript>
+      <div class="controls">
+        <label for="capacity">Reviews per day <output id="slots" for="capacity"></output></label>
+        <input type="range" min="1" max="7" value="3" id="capacity" />
+        <label for="gap">Reminder after <output id="wait" for="gap"></output></label>
+        <input type="range" min="1" max="7" value="3" id="gap" />
+        <label><input type="checkbox" id="reminders" checked />Include reminders</label>
+      </div>
+      <div class="grid">
+        <article>
+          <div class="row"><h2>Review calendar</h2><span class="tag">Day 1 is today</span></div>
+          <div id="calendar"></div>
+          <p class="key"><span>● Invitation</span><span>● Reminder</span></p>
+        </article>
+        <article>
+          <div class="row"><h2>Set aside</h2><span class="tag" id="count"></span></div>
+          <div id="held"></div>
+        </article>
+      </div>
+      <p id="result" class="result" role="status"></p>
+      <p class="note">Kit and Ana opted in to a reminder and received invitations four and two days ago, respectively. Everyone here is fictional. Review consent and the exact message again before any outreach. This offline planner schedules no messages.</p>
+    </main>
+    <footer>
+      <p>Want the rest of the code?
+        <a href="mailto:info@onchainbureau.com?subject=GitHub%20%2F%20telegram-outreach-planner">Email Onchain Bureau</a>
+        or ask about joining <a href="https://t.me/web3bdhub">Web3 BD Hub</a> by referral.
+      </p>
+      <a href="https://wirebrain.onchainbureau.com/campaigns.html">Explore campaign playbooks ↗</a>
+    </footer>
+    <script>
+      const get = id => document.getElementById(id);
+      function element(tag, value = "", className = "") {
+        const node = document.createElement(tag);
+        node.textContent = value;
+        node.className = className;
+        return node;
+      }
+      function render() {
+        const capacity = Number(get("capacity").value);
+        const gap = Number(get("gap").value);
+        const plan = planReviews(sampleAttendees(), { capacity, gap, reminders: get("reminders").checked });
+        const days = n => n + (n === 1 ? " day" : " days");
+        get("slots").value = capacity;
+        get("wait").value = days(gap);
+        get("calendar").replaceChildren();
+        for (const batch of plan.batches) {
+          const row = element("div", "", "row");
+          const people = element("div", "", "people");
+          for (const item of batch.items) {
+            const chip = element("span", item.name, item.kind.toLowerCase());
+            chip.setAttribute("aria-label", item.name + " · " + item.kind);
+            chip.title = item.kind + " · eligible from day " + item.earliest;
+            people.append(chip);
+          }
+          row.append(element("strong", "Day " + batch.day), people);
+          get("calendar").append(row);
+        }
+        get("count").textContent = plan.held.length + " of 10";
+        get("held").replaceChildren();
+        for (const item of plan.held) {
+          const row = element("div", "", "row");
+          row.append(element("strong", item.name), element("p", item.reason));
+          get("held").append(row);
+        }
+        get("result").textContent = plan.count + " reviews over " + days(plan.days) +
+          ". " + (plan.count === 5 ? "Only first invitations are included." : "Five invitations and two reminders need a human check.");
+      }
+      get("capacity").oninput = get("gap").oninput = get("reminders").onchange = render;
+      render();
+    </script>
+  </body>
+</html>
